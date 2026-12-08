@@ -1,0 +1,7 @@
+// Résout l'alias « @/… » (tsconfig paths) vers src/…ts pour node --test (Node >= 20.6).
+export async function resolve(specifier, context, nextResolve) {
+  if (specifier.startsWith("@/")) {
+    return nextResolve(new URL(`../src/${specifier.slice(2)}.ts`, import.meta.url).href, context);
+  }
+  return nextResolve(specifier, context);
+}

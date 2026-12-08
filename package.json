@@ -1,0 +1,42 @@
+{
+  "name": "missives",
+  "version": "1.0.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "tunnel": "expo start --tunnel",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --import ./tests/alias.mjs --test tests/*.test.mts",
+    "publier:expo-go": "node scripts/publier-expo-go.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "base64-arraybuffer": "^1.0.2",
+    "expo": "^58.1.1",
+    "expo-constants": "~58.0.16",
+    "expo-haptics": "~58.0.8",
+    "expo-image-picker": "~58.0.10",
+    "expo-linking": "~58.0.17",
+    "expo-router": "~58.0.34",
+    "expo-sqlite": "~58.0.18",
+    "expo-status-bar": "~58.0.5",
+    "expo-updates": "~58.0.23",
+    "expo-web-browser": "~58.1.0",
+    "lucide-react-native": "^1.87.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.30.1",
+    "react-native-svg": "15.16.0"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@types/node": "^22.20.7",
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  }
+}

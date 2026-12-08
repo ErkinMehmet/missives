@@ -1,0 +1,95 @@
+# Déploiement automatique de Missives (EAS Workflows) — Android et iOS.
+#
+# Déclencheur : push sur la branche « release » (pas master : on choisit quand publier).
+# Pour chaque plateforme, l'« empreinte » compare la partie native de l'app avec les builds déjà faits :
+#   - partie native inchangée (écrans, logique JS)  → mise à jour OTA (eas update), sans révision Google/Apple ;
+#   - partie native changée (module, permission, icône, SDK) → nouveau build + envoi au store :
+#       Android → Google Play, piste interne ; iOS → App Store Connect / TestFlight.
+# La mise en production reste manuelle (Play Console : « Promouvoir » ; App Store Connect : « Soumettre pour révision »).
+#
+# Prérequis (une fois) : voir docs/deploiement.md.
+
+name: Déploiement
+
+on:
+  push:
+    branches: ["release"]
+
+jobs:
+  empreinte:
+    name: Empreinte native
+    type: fingerprint
+
+  # ---------- Android ----------
+  build_existant_android:
+    name: Android — build compatible ?
+    needs: [empreinte]
+    type: get-build
+    params:
+      fingerprint_hash: ${{ needs.empreinte.outputs.android_fingerprint_hash }}
+      profile: production
+      platform: android
+
+  build_android:
+    name: Android — build (.aab)
+    needs: [build_existant_android]
+    if: ${{ !needs.build_existant_android.outputs.build_id }}
+    type: build
+    params:
+      platform: android
+      profile: production
+
+  envoi_google_play:
+    name: Android — envoi à Google Play (piste interne)
+    needs: [build_android]
+    type: submit
+    params:
+      build_id: ${{ needs.build_android.outputs.build_id }}
+      profile: production
+
+  mise_a_jour_android:
+    name: Android — mise à jour OTA
+    needs: [build_existant_android]
+    if: ${{ needs.build_existant_android.outputs.build_id }}
+    type: update
+    environment: production
+    params:
+      channel: production
+      platform: android
+
+  # ---------- iOS ----------
+  build_existant_ios:
+    name: iOS — build compatible ?
+    needs: [empreinte]
+    type: get-build
+    params:
+      fingerprint_hash: ${{ needs.empreinte.outputs.ios_fingerprint_hash }}
+      profile: production
+      platform: ios
+
+  build_ios:
+    name: iOS — build (.ipa)
+    needs: [build_existant_ios]
+    if: ${{ !needs.build_existant_ios.outputs.build_id }}
+    type: build
+    params:
+      platform: ios
+      profile: production
+
+  envoi_app_store:
+    name: iOS — envoi à App Store Connect (TestFlight)
+    needs: [build_ios]
+    type: submit
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: production
+
+  mise_a_jour_ios:
+    name: iOS — mise à jour OTA
+    needs: [build_existant_ios]
+    if: ${{ needs.build_existant_ios.outputs.build_id }}
+    type: update
+    environment: production
+    params:
+      channel: production
+      platform: ios
