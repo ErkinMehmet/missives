@@ -7,13 +7,14 @@
 //   1. vérifie le compte (jeton de l'utilisateur), son appartenance au chat et que l'IA y est activée par les deux amis ;
 //   2. applique un quota de réponses par jour et par chat ;
 //   3. lit les derniers messages écrits depuis l'activation de l'IA ;
-//   4. appelle l'API Claude (Haiku 5.5) et enregistre la réponse comme message de type « ia ».
+//   4. appelle l'API Claude (Haiku 5.5), enregistre la réponse comme message de type « ia » et la notifie aux deux amis.
 //
 // La clé ANTHROPIC_API_KEY est un SECRET Supabase (jamais dans l'app) : voir docs/ia.md.
 // SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournies automatiquement par Supabase.
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 
+import { notifierMessage } from "../_shared/notifier.ts";
 import { CONSIGNES, construireMessages, contexteParticipants, texteReponse, type MessageChat } from "./transcription.ts";
 
 const MODELE = "claude-haiku-5-5";
@@ -144,7 +145,10 @@ Deno.serve(async (req) => {
   // 5. La réponse devient un message du chat (diffusé en temps réel aux deux amis)
   const { error } = await admin
     .from("missives_messages")
-    .insert({ conversation_id: conversationId, auteur_id: null, type: "ia", contenu: texte });
+    .insert({ conversation_id: conversationId, auteur_id: null, type: "ia", contenu: texte, notifie_le: new Date().toISOString() });
   if (error) return json({ erreur: "Réponse non enregistrée." }, 500);
+
+  // 6. Notification aux deux amis (celui qui a écrit @ia peut avoir quitté l'app entretemps)
+  await notifierMessage(admin, { conversationId, auteurId: null, type: "ia", contenu: texte });
   return json({ ok: true });
 });

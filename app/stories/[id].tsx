@@ -6,7 +6,7 @@ import { Plus } from "lucide-react-native";
 import * as api from "@/api";
 import { Avatar, Bouton, Carte, EtatVide, Erreur } from "@/composants/ui";
 import { dateMoment } from "@/format";
-import { useMoi, usePhoto, useProfils, useRequete, useTempsReel } from "@/hooks";
+import { useAuRetour, useMoi, usePhoto, useProfils, useRequete, useTempsReel } from "@/hooks";
 import { messageErreur } from "@/nuage/supabase";
 import type { Story } from "@/types";
 import { espace, rayon, useCouleurs } from "@/theme";
@@ -23,6 +23,7 @@ export default function Stories() {
     return { liste, autre: membres.find((m) => m.user_id !== moi?.id)?.user_id };
   }, [id, moi?.id]);
   useTempsReel("missives_stories", `conversation_id=eq.${id}`, () => void recharger());
+  useAuRetour(() => void recharger());
   const profils = useProfils([moi?.id, donnees?.autre, ...(donnees?.liste ?? []).map((s) => s.auteur_id)]);
   const autre = donnees?.autre ? profils.get(donnees.autre) : undefined;
 

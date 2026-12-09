@@ -21,6 +21,12 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#DB2777"
+        }
       ]
     ],
     "runtimeVersion": {
@@ -45,7 +51,13 @@
         "asyncRoutes": {
           "web": true
         }
+      },
+      "eas": {
+        "projectId": "419bbfe6-c579-48b6-93be-0d89887363ca"
       }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/419bbfe6-c579-48b6-93be-0d89887363ca"
     }
   }
 }

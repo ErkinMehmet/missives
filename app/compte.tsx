@@ -4,6 +4,7 @@ import { KeyRound, LogOut, Trash2 } from "lucide-react-native";
 
 import { Bouton, Carte, Champ } from "@/composants/ui";
 import { oublierProfils } from "@/hooks";
+import { desactiverNotifications } from "@/notifications";
 import { useSession } from "@/nuage/session";
 import { messageErreur, supabase } from "@/nuage/supabase";
 import { espace, useCouleurs } from "@/theme";
@@ -37,6 +38,7 @@ export default function Compte() {
         text: "Se déconnecter",
         style: "destructive",
         onPress: async () => {
+          await desactiverNotifications(); // avant : il faut encore être connecté pour retirer le jeton
           await supabase!.auth.signOut();
           oublierProfils();
         },

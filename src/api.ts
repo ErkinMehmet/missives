@@ -88,6 +88,13 @@ export async function messages(conversationId: string, avantId?: number): Promis
   return lignes.reverse();
 }
 
+/** Rattrapage : les messages arrivés après `apresId` (app revenue au premier plan, connexion rétablie). */
+export async function messagesApres(conversationId: string, apresId: number): Promise<Message[]> {
+  return ok(
+    await sb().from("missives_messages").select("*").eq("conversation_id", conversationId).gt("id", apresId).order("id").limit(500),
+  );
+}
+
 export async function envoyerMessage(conversationId: string, contenu: string): Promise<Message> {
   return ok(await sb().from("missives_messages").insert({ conversation_id: conversationId, contenu }).select().single());
 }

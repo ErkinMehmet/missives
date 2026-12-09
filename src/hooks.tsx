@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 
 import * as api from "@/api";
@@ -36,6 +37,25 @@ export function useRequete<T>(charger: () => Promise<T>, deps: unknown[]) {
   }, [recharger]);
 
   return { donnees, erreur, chargement, recharger, setDonnees };
+}
+
+// ---------- Retour au premier plan ----------
+
+/**
+ * Appelle `rappel` quand l'app revient au premier plan. En arrière-plan, le système coupe le WebSocket du temps réel,
+ * et Realtime ne renvoie pas les changements manqués : les écrans rechargent donc ce qui a pu changer entretemps.
+ */
+export function useAuRetour(rappel: () => void) {
+  const r = useRef(rappel);
+  r.current = rappel;
+  useEffect(() => {
+    let etat: string = AppState.currentState ?? "active";
+    const abo = AppState.addEventListener("change", (suivant) => {
+      if (etat.match(/inactive|background/) && suivant === "active") r.current();
+      etat = suivant;
+    });
+    return () => abo.remove();
+  }, []);
 }
 
 // ---------- Temps réel (Supabase Realtime, filtré par la RLS) ----------

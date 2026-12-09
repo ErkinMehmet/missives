@@ -6,7 +6,7 @@ import { Sparkles, UsersRound } from "lucide-react-native";
 import * as api from "@/api";
 import { Avatar, Bouton, EtatVide, Erreur, Ligne, Pastille } from "@/composants/ui";
 import { quandCourt } from "@/format";
-import { useMoi, useProfils, useRequete, useTempsReel } from "@/hooks";
+import { useAuRetour, useMoi, useProfils, useRequete, useTempsReel } from "@/hooks";
 import type { ResumeConversation } from "@/types";
 import { espace, useCouleurs } from "@/theme";
 
@@ -27,6 +27,7 @@ export default function Discussions() {
   // Nouveau message, nouveau groupe, membre retiré… : la RLS ne transmet que ce qui me concerne
   useTempsReel("missives_messages", null, () => void recharger(), !!moi);
   useTempsReel("missives_membres", null, () => void recharger(), !!moi);
+  useAuRetour(() => void recharger());
 
   useLayoutEffect(() => {
     navigation.setOptions({

@@ -35,7 +35,7 @@ Pour changer de modèle, modifier `MODELE` dans [`index.ts`](../supabase/functio
 3. **Déployer la fonction**, depuis le dossier `missives`. L'identifiant du projet se trouve dans l'URL Supabase, `https://<identifiant>.supabase.co` :
    ```powershell
    npx supabase@latest login
-   npx supabase@latest functions deploy missives-ia --project-ref <identifiant> --use-api
+   npx supabase@latest functions deploy missives-ia --remote=<identifiant> --use-api
    ```
    La vérification du jeton de connexion reste active (par défaut) : seuls les comptes connectés peuvent appeler la fonction.
 4. **Tester** : dans un chat à deux, activer l'IA des deux côtés, puis écrire « @ia une idée de souper rapide ? ». En cas de problème, consulter les journaux : Supabase → **Edge Functions** → `missives-ia` → **Logs**.

@@ -11,7 +11,7 @@ npx eas-cli@latest login            # même compte que garde-manger
 npx eas-cli@latest init             # crée le projet « missives » sur expo.dev et ajoute extra.eas.projectId à app.json
 npx eas-cli@latest update:configure # ajoute updates.url à app.json
 ```
-Si `update:configure` modifie `runtimeVersion`, remettre `{ "policy": "fingerprint" }`. Commiter ensuite `app.json`.
+Si `update:configure` modifie `runtimeVersion`, remettre `{ "policy": "fingerprint" }`. Cela n'empêche pas Expo Go : `npm run publier:expo-go` force `sdkVersion` pour ses publications (voir `app.config.js`). `fingerprint` protège les builds des stores : une mise à jour JavaScript n'est envoyée qu'aux installations dont la partie native est identique. Commiter ensuite `app.json`.
 
 Ajouter ensuite les variables `EXPO_PUBLIC_SUPABASE_URL` et `EXPO_PUBLIC_SUPABASE_KEY` sur expo.dev → projet **missives** → **Environment variables** (development, preview, production). Sans elles, l'app publiée affiche « Configuration manquante ».
 

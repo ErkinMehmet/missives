@@ -17,6 +17,6 @@
   ],
   "exclude": [
     "node_modules",
-    "supabase/functions/missives-ia/index.ts"
+    "supabase/functions/*/index.ts"
   ]
 }

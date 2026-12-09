@@ -445,6 +445,36 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- =====================================================================================================
+-- 4 bis. Notifications push : jetons Expo des téléphones, et marque « déjà notifié » sur les messages
+-- =====================================================================================================
+
+create table if not exists public.missives_jetons_push (
+  jeton    text primary key,                 -- ExponentPushToken[...] : un par téléphone
+  user_id  uuid not null references auth.users (id) on delete cascade,
+  maj_le   timestamptz not null default now()
+);
+create index if not exists missives_jetons_push_user on public.missives_jetons_push (user_id);
+
+-- Posée par la fonction Edge missives-notifier : un message ne déclenche qu'une seule notification
+alter table public.missives_messages add column if not exists notifie_le timestamptz;
+
+-- Le téléphone enregistre son jeton pour le compte connecté (un téléphone passé à un autre compte change de propriétaire)
+create or replace function public.missives_enregistrer_jeton(j text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'Non connecté.'; end if;
+  if j is null or j !~ '^Expo(nent)?PushToken\[.+\]$' then raise exception 'Jeton de notification invalide.'; end if;
+  insert into public.missives_jetons_push (jeton, user_id) values (j, auth.uid())
+  on conflict (jeton) do update set user_id = excluded.user_id, maj_le = now();
+end $$;
+
+-- À la déconnexion : ce téléphone ne reçoit plus les notifications de ce compte
+create or replace function public.missives_oublier_jeton(j text) returns void
+language sql security definer set search_path = '' as $$
+  delete from public.missives_jetons_push where jeton = j and user_id = auth.uid();
+$$;
+
+-- =====================================================================================================
 -- 5. Droits et RLS
 -- =====================================================================================================
 
@@ -465,6 +495,9 @@ alter table public.missives_conversations enable row level security;
 alter table public.missives_membres enable row level security;
 alter table public.missives_messages enable row level security;
 alter table public.missives_stories enable row level security;
+-- Jetons push : aucun accès direct (seulement les deux fonctions ci-dessus et la fonction Edge, en service role)
+revoke all on public.missives_jetons_push from anon, authenticated;
+alter table public.missives_jetons_push enable row level security;
 
 drop policy if exists "missives voir profils" on public.missives_profils;
 drop policy if exists "missives modifier son profil" on public.missives_profils;

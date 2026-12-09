@@ -6,7 +6,8 @@ import { Heart, SendHorizontal, Settings, Sparkles } from "lucide-react-native";
 import * as api from "@/api";
 import { Avatar } from "@/composants/ui";
 import { heure, libelleJour, mentionneIA, nouveauJour } from "@/format";
-import { useMoi, useProfils, useTempsReel } from "@/hooks";
+import { useAuRetour, useMoi, useProfils, useTempsReel } from "@/hooks";
+import { definirChatOuvert, notifierEnvoi } from "@/notifications";
 import { messageErreur } from "@/nuage/supabase";
 import type { Conversation, Membre, Message } from "@/types";
 import { espace, rayon, useCouleurs } from "@/theme";
@@ -70,10 +71,12 @@ export default function Chat() {
   useFocusEffect(
     useCallback(() => {
       void api.marquerLu(id).catch(() => {});
+      definirChatOuvert(id); // pas de notification pour ce chat tant qu'il est à l'écran
       let actif = true;
       void api.iaDisponible().then((d) => actif && setIaDispo(d));
       return () => {
         actif = false;
+        definirChatOuvert(null);
       };
     }, [id]),
   );
@@ -91,6 +94,23 @@ export default function Chat() {
   });
   useTempsReel("missives_conversations", `id=eq.${id}`, () => void chargerConv().catch(() => {}));
   useTempsReel("missives_membres", `conversation_id=eq.${id}`, () => void chargerConv().catch(() => {}));
+
+  // Retour au premier plan : rattrape les messages arrivés pendant que le WebSocket était coupé
+  const dernierId = useRef(0);
+  dernierId.current = messages.at(-1)?.id ?? 0;
+  useAuRetour(() => {
+    void chargerConv().catch(() => {});
+    void api.iaDisponible().then(setIaDispo);
+    const depuis = dernierId.current;
+    const rattrapage = depuis ? api.messagesApres(id, depuis) : api.messages(id);
+    void rattrapage
+      .then((nouveaux) => {
+        if (!nouveaux.length) return;
+        setMessages((l) => fusionner(l, nouveaux));
+        void api.marquerLu(id).catch(() => {});
+      })
+      .catch(() => {});
+  });
 
   async function plusAnciens() {
     if (toutCharge || enChargement.current || !messages.length) return;
@@ -114,6 +134,7 @@ export default function Chat() {
       const m = await api.envoyerMessage(id, contenu);
       setMessages((l) => fusionner(l, [m]));
       setTexte("");
+      notifierEnvoi(m.id);
       if (iaPresente && mentionneIA(contenu)) {
         setIaEcrit(true);
         api
