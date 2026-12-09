@@ -103,6 +103,31 @@ export async function appelerIA(conversationId: string): Promise<void> {
   throw error;
 }
 
+// Dernière réponse de la fonction à « l'IA est-elle utilisable ? » (gardée 5 minutes).
+let iaStatut: { disponible: boolean; le: number } | null = null;
+
+/**
+ * L'IA est-elle utilisable ? Faux si la fonction n'est pas déployée, si la clé ANTHROPIC_API_KEY manque ou est refusée,
+ * ou en cas d'erreur réseau. Dans ce cas, l'app n'offre pas d'inviter l'IA.
+ */
+export async function iaDisponible(): Promise<boolean> {
+  if (iaStatut && Date.now() - iaStatut.le < 5 * 60_000) return iaStatut.disponible;
+  let disponible = false;
+  try {
+    const { data, error } = await sb().functions.invoke<{ disponible?: boolean }>("missives-ia", { body: { action: "statut" } });
+    disponible = !error && data?.disponible === true;
+  } catch {
+    /* indisponible */
+  }
+  iaStatut = { disponible, le: Date.now() };
+  return disponible;
+}
+
+/** À appeler quand un appel à l'IA échoue : la prochaine vérification interrogera de nouveau la fonction. */
+export function oublierStatutIA(): void {
+  iaStatut = null;
+}
+
 /** Accord pour l'IA dans un chat à deux. Renvoie true si l'IA est maintenant active (les deux ont accepté). */
 export async function consentirIA(conversationId: string, oui: boolean): Promise<boolean> {
   return ok(await sb().rpc("missives_consentir_ia", { conv: conversationId, oui }));

@@ -40,6 +40,15 @@ Pour changer de modèle, modifier `MODELE` dans [`index.ts`](../supabase/functio
    La vérification du jeton de connexion reste active (par défaut) : seuls les comptes connectés peuvent appeler la fonction.
 4. **Tester** : dans un chat à deux, activer l'IA des deux côtés, puis écrire « @ia une idée de souper rapide ? ». En cas de problème, consulter les journaux : Supabase → **Edge Functions** → `missives-ia` → **Logs**.
 
+## Si l'IA n'est pas configurée
+
+L'app demande à la fonction si l'IA est utilisable (`{ action: "statut" }`). La fonction vérifie que le secret `ANTHROPIC_API_KEY` existe et que l'API l'accepte, en lisant les infos du modèle. Cette vérification est gratuite et ne consomme aucun jeton. L'IA est indisponible si :
+- la fonction n'est pas déployée ;
+- le secret manque ou la clé est refusée ;
+- les crédits sont épuisés, ce qui n'est détecté qu'au premier appel qui échoue.
+
+Quand l'IA est indisponible, l'app cache le bouton ✨, l'invitation, le bouton `@ia` et la mention « IA présente ». Un chat où l'IA était déjà activée garde seulement la possibilité de la retirer. Après avoir corrigé la clé, comptez jusqu'à 5 minutes pour que l'app la voie (cache de l'app, plus 2 minutes pour un échec côté fonction). Pour aller plus vite, fermez et rouvrez l'app.
+
 ## Confidentialité
 
 - Quand l'IA est appelée, les messages du chat écrits depuis son activation, ainsi que les pseudos et loisirs des deux amis, sont envoyés à **Anthropic** (le fournisseur de Claude). L'écran d'invitation le dit avant l'accord.

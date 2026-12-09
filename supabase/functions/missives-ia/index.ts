@@ -1,6 +1,9 @@
 // Fonction Edge Supabase « missives-ia » : l'agent IA des chats à deux.
 //
-// Appelée par l'app juste après l'envoi d'un message contenant « @ia ». Elle :
+// Deux usages :
+//   - { action: "statut" } : l'IA est-elle utilisable (clé présente ET acceptée par l'API) ? L'app s'en sert pour
+//     masquer l'invitation de l'IA quand ce n'est pas le cas. Vérification gratuite (lecture des infos du modèle).
+//   - { conversation_id } : appelée par l'app juste après l'envoi d'un message contenant « @ia ». Elle :
 //   1. vérifie le compte (jeton de l'utilisateur), son appartenance au chat et que l'IA y est activée par les deux amis ;
 //   2. applique un quota de réponses par jour et par chat ;
 //   3. lit les derniers messages écrits depuis l'activation de l'IA ;
@@ -17,10 +20,35 @@ const MODELE = "claude-haiku-5-5";
 const REPONSES_MAX_PAR_JOUR = 60; // par conversation : plafond de coût (≈ 2 ¢ par jour et par chat au maximum)
 const MESSAGES_DE_CONTEXTE = 40;
 
-const anthropic = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
+const CLE = Deno.env.get("ANTHROPIC_API_KEY")?.trim();
+const anthropic = CLE ? new Anthropic({ apiKey: CLE }) : null;
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
+
+// Résultat de la dernière vérification, gardé en mémoire de l'instance : une vérification réussie vaut 30 min,
+// un échec 2 min (pour qu'une clé corrigée soit vite prise en compte).
+let statut: { disponible: boolean; le: number } | null = null;
+const noter = (disponible: boolean) => (statut = { disponible, le: Date.now() });
+
+async function iaDisponible(): Promise<boolean> {
+  if (!anthropic) return false; // secret absent
+  if (statut && Date.now() - statut.le < (statut.disponible ? 30 : 2) * 60_000) return statut.disponible;
+  try {
+    await anthropic.models.retrieve(MODELE); // refusé si la clé est fausse ; ne consomme aucun jeton
+    noter(true);
+  } catch (e) {
+    console.error("Vérification de l'IA en échec", e instanceof Anthropic.APIError ? e.status : e);
+    noter(false);
+  }
+  return statut!.disponible;
+}
+
+/** Erreurs qui montrent que l'IA ne peut pas fonctionner (clé refusée, plus de crédits) : on la déclare indisponible. */
+const erreurDeCompte = (e: unknown) =>
+  e instanceof Anthropic.AuthenticationError ||
+  e instanceof Anthropic.PermissionDeniedError ||
+  (e instanceof Anthropic.BadRequestError && /credit|billing/i.test(e.message));
 
 const json = (corps: unknown, status = 200) =>
   new Response(JSON.stringify(corps), { status, headers: { "Content-Type": "application/json" } });
@@ -34,12 +62,15 @@ Deno.serve(async (req) => {
   const moi = auth.user?.id;
   if (!moi) return json({ erreur: "Non connecté." }, 401);
 
-  let conversationId: unknown;
+  let corps: { action?: unknown; conversation_id?: unknown } | null = null;
   try {
-    conversationId = (await req.json())?.conversation_id;
+    corps = await req.json();
   } catch {
     /* corps invalide */
   }
+  if (corps?.action === "statut") return json({ disponible: await iaDisponible() });
+
+  const conversationId = corps?.conversation_id;
   if (typeof conversationId !== "string") return json({ erreur: "conversation_id manquant." }, 400);
 
   const [{ data: conv }, { data: membres }] = await Promise.all([
@@ -81,6 +112,7 @@ Deno.serve(async (req) => {
   if (!messages) return json({ ok: true, ignore: true }); // rien à faire : pas de @ia en dernier, ou déjà répondu
 
   // 4. Appel à Claude
+  if (!anthropic) return json({ erreur: "L'IA n'est pas disponible pour le moment." }, 503);
   let texte: string;
   try {
     const reponse = await anthropic.messages.create({
@@ -96,9 +128,10 @@ Deno.serve(async (req) => {
     texte = texteReponse(reponse);
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return json({ erreur: "L'IA est très sollicitée : réessayez dans un instant." }, 503);
-    if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
-      console.error("Clé ANTHROPIC_API_KEY absente ou invalide", e.status);
-      return json({ erreur: "L'IA n'est pas configurée (clé API)." }, 500);
+    if (erreurDeCompte(e)) {
+      console.error("Clé ANTHROPIC_API_KEY refusée ou crédits épuisés", (e as InstanceType<typeof Anthropic.APIError>).status);
+      noter(false);
+      return json({ erreur: "L'IA n'est pas disponible pour le moment." }, 503);
     }
     if (e instanceof Anthropic.APIError) {
       console.error("Erreur API Claude", e.status, e.message);

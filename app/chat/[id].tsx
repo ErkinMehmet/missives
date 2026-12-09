@@ -33,6 +33,8 @@ export default function Chat() {
   const [texte, setTexte] = useState("");
   const [envoi, setEnvoi] = useState(false);
   const [iaEcrit, setIaEcrit] = useState(false);
+  // L'IA est-elle utilisable (clé configurée et valide côté Supabase) ? Sinon, on ne propose pas de l'inviter.
+  const [iaDispo, setIaDispo] = useState(false);
   const enChargement = useRef(false);
 
   const profils = useProfils([...membres.map((m) => m.user_id), ...messages.map((m) => m.auteur_id)]);
@@ -68,8 +70,16 @@ export default function Chat() {
   useFocusEffect(
     useCallback(() => {
       void api.marquerLu(id).catch(() => {});
+      let actif = true;
+      void api.iaDisponible().then((d) => actif && setIaDispo(d));
+      return () => {
+        actif = false;
+      };
     }, [id]),
   );
+
+  // IA utilisable dans ce chat : activée par les deux amis ET disponible côté serveur
+  const iaPresente = !!conv?.ia_active && iaDispo;
 
   // Temps réel : nouveaux messages, changements d'IA ou de membres
   useTempsReel("missives_messages", `conversation_id=eq.${id}`, (ch) => {
@@ -104,11 +114,15 @@ export default function Chat() {
       const m = await api.envoyerMessage(id, contenu);
       setMessages((l) => fusionner(l, [m]));
       setTexte("");
-      if (conv?.ia_active && mentionneIA(contenu)) {
+      if (iaPresente && mentionneIA(contenu)) {
         setIaEcrit(true);
         api
           .appelerIA(id)
-          .catch((e) => Alert.alert("IA", messageErreur(e)))
+          .catch((e) => {
+            Alert.alert("IA", messageErreur(e));
+            api.oublierStatutIA();
+            void api.iaDisponible().then(setIaDispo);
+          })
           .finally(() => setTimeout(() => setIaEcrit(false), 1500));
       }
     } catch (e) {
@@ -163,7 +177,7 @@ export default function Chat() {
               {titre}
             </Text>
             {conv?.type === "groupe" && <Text style={{ color: c.texteDoux, fontSize: 12 }}>{membres.length} membres</Text>}
-            {conv?.ia_active && <Text style={{ color: c.ia, fontSize: 12 }}>✨ IA présente</Text>}
+            {iaPresente && <Text style={{ color: c.ia, fontSize: 12 }}>✨ IA présente</Text>}
           </View>
         </Pressable>
       ),
@@ -177,9 +191,12 @@ export default function Chat() {
             <Pressable onPress={() => router.push({ pathname: "/stories/[id]", params: { id } })} hitSlop={10} accessibilityLabel="Nos moments">
               <Heart size={22} color={c.accent} />
             </Pressable>
-            <Pressable onPress={proposerIA} hitSlop={10} accessibilityLabel={conv.ia_active ? "Retirer l'IA" : "Inviter l'IA"}>
-              <Sparkles size={22} color={conv.ia_active ? c.ia : c.texteDoux} fill={conv.ia_active ? c.iaDoux : "transparent"} />
-            </Pressable>
+            {/* Retirer l'IA reste possible même si elle est indisponible ; l'inviter, seulement si elle fonctionne */}
+            {(iaDispo || conv.ia_active) && (
+              <Pressable onPress={proposerIA} hitSlop={10} accessibilityLabel={conv.ia_active ? "Retirer l'IA" : "Inviter l'IA"}>
+                <Sparkles size={22} color={iaPresente ? c.ia : c.texteDoux} fill={iaPresente ? c.iaDoux : "transparent"} />
+              </Pressable>
+            )}
           </View>
         ) : null,
     });
@@ -189,7 +206,7 @@ export default function Chat() {
   const inverses = useMemo(() => [...messages].reverse(), [messages]);
 
   const banniereIA = (() => {
-    if (conv?.type !== "directe" || conv.ia_active) return null;
+    if (conv?.type !== "directe" || conv.ia_active || !iaDispo) return null;
     const pseudoAutre = autreProfil?.pseudo ?? "Votre ami";
     if (autre?.consent_ia && !moiMembre?.consent_ia) {
       return (
@@ -257,7 +274,7 @@ export default function Chat() {
       />
 
       <View style={{ flexDirection: "row", alignItems: "flex-end", gap: espace.sm, padding: espace.sm, paddingBottom: Platform.OS === "ios" ? 28 : espace.sm, borderTopWidth: 1, borderTopColor: c.bordure, backgroundColor: c.carte }}>
-        {conv?.ia_active && (
+        {iaPresente && (
           <Pressable
             onPress={() => setTexte((t) => (mentionneIA(t) ? t : `@ia ${t}`))}
             style={{ paddingHorizontal: 10, paddingVertical: 9, borderRadius: rayon.plein, backgroundColor: c.iaDoux }}
@@ -269,7 +286,7 @@ export default function Chat() {
         <TextInput
           value={texte}
           onChangeText={setTexte}
-          placeholder={conv?.ia_active ? "Message (ou @ia pour l'IA)" : "Message"}
+          placeholder={iaPresente ? "Message (ou @ia pour l'IA)" : "Message"}
           placeholderTextColor={c.texteDoux}
           multiline
           maxLength={4000}
